@@ -1,0 +1,191 @@
+# Secure Code Gate — the whole pipeline.
+#
+# Design decisions (docs/architecture.md):
+#   * scanners run with --exit-code 0 / `|| true`: a scanner never decides
+#     the verdict; the engine reads the JSON and decides.
+#   * the gate's exit code 1 fails the job -> red X on the PR.
+#   * tool versions are pinned so reports are reproducible.
+#   * one batched PR review per run, posted even when the gate blocks: the
+#     review job uses `needs: gate` + `if: always()` so it is not skipped
+#     when the gate job fails (exit 1 on BLOCK is intended).
+#   * push triggers on ALL branches (no branch filter); metrics commits stay
+#     restricted to main by the metrics step's own condition.
+name: secure-code-gate
+
+on:
+  push:            # every push, every branch (R1); tags included, harmless here
+  pull_request:
+
+# queue runs on the same ref instead of running them in parallel, so
+# concurrent metrics-history commits cannot race each other
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+# contents:write is needed only by the metrics-history commit;
+# pull-requests:write is what lets the review job post the review.
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  gate:
+    name: security-gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # full history: gitleaks history scans stay possible
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install gate engine deps
+        run: pip install pyyaml requests
+
+      # ---------- pinned toolchain ----------
+      - name: Install gitleaks (pinned 8.28.0)
+        run: |
+          GITLEAKS_VER=8.28.0
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" -o /tmp/gl.tgz
+          tar -xzf /tmp/gl.tgz -C /tmp && sudo install /tmp/gitleaks /usr/local/bin
+
+      - name: Install semgrep (pinned 1.189.0)
+        run: pip install "semgrep==1.189.0"
+
+      - name: Install trivy (pinned 0.77.0)
+        run: |
+          TRIVY_VER=0.77.0
+          curl -sSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VER}/trivy_${TRIVY_VER}_Linux-64bit.tar.gz" -o /tmp/tr.tgz
+          tar -xzf /tmp/tr.tgz -C /tmp && sudo install /tmp/trivy /usr/local/bin
+
+      # ---------- layer 0: rule regression tests ----------
+      - name: Validate + test custom rules
+        run: |
+          cp src/rules/semgrep/vulnerablebank-rules.yaml src/rules/semgrep/tests/
+          semgrep --test src/rules/semgrep/tests
+
+      # ---------- scanners: sensors only, each timed ----------
+      - name: Secrets scan (gitleaks)
+        run: |
+          mkdir -p gate-reports
+          S=$(date +%s%N)
+          gitleaks dir . --config .gitleaks.toml \
+            --report-format json --report-path gate-reports/gitleaks.json \
+            --exit-code 0 --redact --no-banner
+          E=$(date +%s%N)
+          echo -e "secrets\t$(( (E-S)/1000000 ))" >> gate-reports/scan-times.tsv
+
+      - name: SAST scan (semgrep, custom rules)
+        run: |
+          S=$(date +%s%N)
+          semgrep scan --config src/rules/semgrep/vulnerablebank-rules.yaml \
+            --json --output gate-reports/semgrep.json target-app/
+          E=$(date +%s%N)
+          echo -e "sast\t$(( (E-S)/1000000 ))" >> gate-reports/scan-times.tsv
+
+      - name: SCA scan (trivy vuln)
+        run: |
+          S=$(date +%s%N)
+          trivy fs --scanners vuln --format json \
+            --output gate-reports/trivy-vuln.json --exit-code 0 target-app/
+          E=$(date +%s%N)
+          echo -e "sca\t$(( (E-S)/1000000 ))" >> gate-reports/scan-times.tsv
+
+      - name: SCA cross-check (pip-audit — second advisory DB)
+        run: |
+          pip install pip-audit
+          pip-audit -r target-app/requirements.txt -f json \
+            --output gate-reports/pip-audit.json || true   # tool must not decide; engine decides
+
+      - name: Misconfiguration scan (trivy misconfig)
+        run: |
+          S=$(date +%s%N)
+          trivy fs --scanners misconfig --format json \
+            --output gate-reports/trivy-misconfig.json --exit-code 0 target-app/
+          E=$(date +%s%N)
+          echo -e "misconfig\t$(( (E-S)/1000000 ))" >> gate-reports/scan-times.tsv
+
+      # ---------- the decision: exit 1 fails the job ----------
+      - name: Run the gate (policy decision)
+        run: python3 src/gate/run_gate.py
+
+      - name: Auto-fix suggestions (A4)
+        if: always()
+        run: python3 src/gate/autofix.py   # writes docs/autofix/ itself (paths.py)
+
+      - name: Publish gate summary
+        if: always()
+        run: cat gate-reports/gate-report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      # Test outputs are captured into the date-stamped evidence pack, the
+      # same way gate.ps1 / gate.sh do locally (paths.py convention).
+      - name: Gauntlet acceptance test
+        if: always()
+        run: |
+          mkdir -p docs/evidence
+          python3 tests/test_gauntlet.py > "docs/evidence/$(date -u +%F)-gauntlet.txt" 2>&1
+          tail -n 2 "docs/evidence/$(date -u +%F)-gauntlet.txt"
+
+      - name: Engine unit tests
+        if: always()
+        run: |
+          python3 tests/test_engine.py > "docs/evidence/$(date -u +%F)-engine-tests.txt" 2>&1
+          tail -n 1 "docs/evidence/$(date -u +%F)-engine-tests.txt"
+
+      - name: Semgrep rule regression tests
+        if: always()
+        run: |
+          cp src/rules/semgrep/vulnerablebank-rules.yaml src/rules/semgrep/tests/
+          semgrep --test src/rules/semgrep/tests > "docs/evidence/$(date -u +%F)-semgrep-test.txt" 2>&1
+          tail -n 2 "docs/evidence/$(date -u +%F)-semgrep-test.txt"
+
+      - name: Record metrics history (A3 — main pushes only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor != 'github-actions[bot]'
+        run: |
+          python3 src/gate/record_metrics.py
+          git config user.name "gate-metrics-bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/metrics/history.csv
+          git commit -m "chore(metrics): record gate run [skip ci]" || echo "nothing to commit"
+          # [skip ci] prevents the loop; the queueing concurrency group prevents
+          # concurrent runs racing on the same ref; a lost race must not fail
+          # the gate job, since metrics are secondary
+          git push || echo "::warning::metrics push skipped (concurrent update)"
+
+      # Upload the whole generated output tree: transient reports + the
+      # date-stamped evidence pack + autofix suggestions, so every artifact
+      # of a run is downloadable even when the job is red.
+      - name: Upload gate reports (evidence trail)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-reports
+          path: |
+            gate-reports/
+            docs/evidence/*
+            docs/autofix/*
+            docs/metrics/history.csv
+
+  review:
+    name: gate-pr-review
+    needs: gate
+    # always(): the review posts even when the gate job failed (BLOCK)
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pyyaml requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: gate-reports
+          path: gate-reports
+      - name: Post review with inline findings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 src/gate/pr_review.py

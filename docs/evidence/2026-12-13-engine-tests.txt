@@ -1,0 +1,98 @@
+﻿VERDICT: BLOCK | blocking=1 warning=0 | scan_ms={} | normalize_ms={'secrets': 1.4, 'sast': 1.9, 'sca': 1.8, 'misconfig': 1.4}
+evidence copy: docs/evidence\2026-12-13-gate-report.md
+VERDICT: PASS | blocking=0 warning=0 | scan_ms={} | normalize_ms={'secrets': 0.4, 'sast': 1.8, 'sca': 1.6, 'misconfig': 1.5}
+evidence copy: docs/evidence\2026-12-13-gate-report.md
+CONFIG ERROR: gate-reports\gate-report.json not found — the gate step did not run or the artifact download failed. No review posted.
+CONFIG ERROR: PR-review environment incomplete (KeyError('GITHUB_REPOSITORY')) — set GITHUB_REPOSITORY, PR_NUMBER and GH_TOKEN exactly like the gate.yml review job does. No review posted.
+PASS  corrupt gitleaks JSON -> clean error (exit 2 contract)
+PASS  missing scanner output -> message names the layer
+PASS  empty results file -> zero findings
+PASS  malformed policy.yaml -> clean error (exit 2 contract)
+PASS  policy without verdict section -> clean error
+PASS  scope without block/warn falls back to defaults (no silent allow)
+PASS  policy severity typo -> clean error (no silent narrowing)
+PASS  severity in two lists -> ambiguous -> clean error
+PASS  paths entry without scope -> clean error
+PASS  unclassified severity -> WARN (never silent-allow)
+PASS  classified severity still blocks
+PASS  active waiver matches fingerprint and marks the finding
+PASS  expired waiver is ignored -> finding re-appears
+PASS  waiver missing owner/expiry -> clean error
+PASS  fingerprint ignores whitespace shifts (survives reformat)
+PASS  fingerprint changes when flagged code changes (waiver breaks)
+PASS  semgrep windows path normalized to forward slashes
+PASS  semgrep fingerprint identical across path separators (waivers survive platform differences)
+# Secure Code Gate — unified report
+
+*Toolchain attestation:* semgrep 1.189.0, gitleaks 8.28.0, trivy Version: 0.77.0 · commit unknown · 2026-12-13T22:42:09Z
+
+**Verdict: BLOCK**  | findings: 1 total, 0 waived, 1 blocking, 0 warning
+
+| Severity | Layer | Rule | Location | Title | Remediation |
+|---|---|---|---|---|---|
+| critical | secrets | aws-access-token | `x.py:3` | Hardcoded secret committed to the repository | Remove the secret; rotate it if ever real; load it from the environment or a secret store; add pre-commit detection. |
+
+## Per-layer timing
+
+| Layer | normalize ms | findings |
+|---|---|---|
+| secrets | 1.4 | 1 |
+| sast | 1.9 | 0 |
+| sca | 1.8 | 0 |
+| misconfig | 1.4 | 0 |
+
+PASS  run_gate BLOCK -> exit 1 (Contract 5)
+PASS  metrics.json records verdict + counts
+PASS  gate-report.json carries attestation + findings
+# Secure Code Gate — unified report
+
+*Toolchain attestation:* semgrep 1.189.0, gitleaks 8.28.0, trivy Version: 0.77.0 · commit unknown · 2026-12-13T22:42:14Z
+
+**Verdict: PASS**  | findings: 1 total, 0 waived, 0 blocking, 0 warning
+
+| Severity | Layer | Rule | Location | Title | Remediation |
+|---|---|---|---|---|---|
+| low | misconfig | AVD-DS-0002 | `Dockerfile:1` | t | r |
+
+## Per-layer timing
+
+| Layer | normalize ms | findings |
+|---|---|---|
+| secrets | 0.4 | 0 |
+| sast | 1.8 | 0 |
+| sca | 1.6 | 0 |
+| misconfig | 1.5 | 1 |
+
+PASS  low-only state -> PASS, exit 0
+wrote C:\Users\Jaafar\AppData\Local\Temp\gate-tests-gph667th\autofix\requirements-suggested.txt: 2 package(s) suggested, 1 left unchanged
+- broken: left unchanged — at least one CVE has no published fix (manual review required)
+- flask: 2.0.1 -> 2.2.5 (lowest version satisfying every CVE)
+- requests: 2.25.0 -> 2.32.0 (lowest version satisfying every CVE)
+PASS  autofix picks LOWEST safe version (flask 2.2.5, not 2.3.2)
+PASS  autofix combines multi-CVE mins with max (requests -> 2.32.0)
+PASS  autofix leaves no-fix package unchanged and notes it
+PASS  autofix preserves unrelated lines
+wrote C:\Users\Jaafar\AppData\Local\Temp\gate-tests-gph667th\autofix2\requirements-suggested.txt: 1 package(s) suggested, 1 left unchanged
+- broken: left unchanged — at least one CVE has no published fix (manual review required)
+- pkg: 2.8.0 -> 2.10.0 (lowest version satisfying every CVE)
+PASS  autofix compares versions NUMERICALLY (2.10.0 beats 2.9.0)
+PASS  autofix treats unparseable fixed version as no-fix (never crashes)
+PASS  no pip-audit report -> section omitted (local runs unaffected)
+PASS  cross-check lists agreement (CVE-2023-30861 in both DBs)
+PASS  cross-check lists pip-audit-only advisories
+PASS  cross-check does not misclassify non-sca findings as trivy
+PASS  cross-check accepts pip-audit 1.x top-level list form too
+PASS  changed_lines parses @@ hunk start + '+' lines
+PASS  no patch (renamed/deleted) -> empty set -> body, no 422
+PASS  inline = findings introduced by this PR only
+PASS  pre-existing + waived excluded from inline
+PASS  BLOCK verdict -> REQUEST_CHANGES
+PASS  one batched review, comment anchored at the introduced line
+PASS  all 12 introduced findings are inline candidates
+PASS  inline comments capped at 10
+PASS  overflow findings listed in the body with counts (nothing dropped)
+PASS  pre-existing findings still in the body
+PASS  missing gate report -> clean exit 2, no stack trace
+PASS  missing PR env vars -> clean exit 2, no stack trace
+
+45 passed, 0 failed

@@ -1,0 +1,26 @@
+# Secure Code Gate — secrets policy config (author: Jaafar Hussein)
+# Layer: secrets. Extends gitleaks' default detector set (~150+ built-in
+# rules: AWS keys, tokens, private keys, ...) with one custom rule for our
+# fictional internal token format (see target-app/fixtures/secrets.py).
+
+[extend]
+useDefault = true
+
+# Custom rule: VulnerableBank internal service tokens carry a DBT- prefix.
+# `keywords` is a cheap pre-filter: gitleaks only inspects lines containing
+# "DBT-", which keeps the scan fast even on large trees.
+[[rules]]
+id = "vbank-internal-token"
+description = "VulnerableBank internal service token (DBT- prefix)"
+regex = '''DBT-[a-zA-Z0-9]{16}'''
+keywords = ["DBT-"]
+tags = ["internal", "fixture"]
+
+# Scan-output folders hold redacted reports, not secrets. Skipping them means
+# a local re-scan never flags its own previous reports (CI scans a fresh
+# checkout, where the folder does not exist yet).
+[allowlist]
+paths = [
+  '''(^|/)\.venv/''',
+  '''(^|/)gate-reports/''',
+]

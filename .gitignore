@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.venv-demo/
+venv/
+
+# Transient scan/engine outputs; the committed record lives in
+# docs/evidence/ (date-stamped), docs/metrics/ and docs/autofix/ - all
+# written automatically by the runners (see src/gate/paths.py)
+gate-reports/
+*.sarif
+
+# Local scanner binaries (see tools/README.md) — keep the README, not the tools
+tools/*
+!tools/README.md
+
+# Local noise
+*.log
+.DS_Store
+*.db

@@ -1,0 +1,2 @@
+date,sha,total_ms,blocking,warning,source
+2026-12-13,7a0c47f,8651,10,6,scan-timers

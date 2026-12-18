@@ -1,0 +1,27 @@
+# Documented exceptions. A waiver must have: fingerprint, reason, owner,
+# filed, expires. A waiver applies only while expires >= today AND the
+# fingerprint matches. Change the flagged code and the fingerprint changes,
+# so the finding returns; pass the expiry date and it returns too. Every
+# run prints the waived list into gate-report.md.
+#
+# Fingerprints are printed by the engine's helper after a real secrets scan:
+#   python3 - <<'EOF'
+#   import sys; sys.path.insert(0, "src/gate")
+#   from normalizers import normalize_gitleaks
+#   for f in normalize_gitleaks("gate-reports/gitleaks.json"):
+#       print(f["fingerprint"], f["rule_id"], f["file"], f["line"])
+#   EOF
+# (Fingerprints below were taken from a real run of the pinned toolchain.)
+waivers:
+  - fingerprint: "89279a34573b55b0"
+    reason: "Intentional test fixture for the secrets detector; value is fake
+             (docstring + flaw register S1). Not a real credential."
+    owner: "jaafar"
+    filed: "2026-12-10"
+    expires: "2027-03-01"     # hard expiry: expired waiver -> finding re-appears
+  - fingerprint: "4d6ffd3bd7a21dad"
+    reason: "Intentional test fixture exercising our custom gitleaks rule
+             (vbank-internal-token); value is fake (flaw register S2)."
+    owner: "jaafar"
+    filed: "2026-12-10"
+    expires: "2027-03-01"

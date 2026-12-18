@@ -1,0 +1,27 @@
+# Secure Code Gate — deployment policy (author: Jaafar Hussein)
+# This file IS the deployment policy: a security team tunes the gate
+# here without touching code.
+#
+# Exit codes: 0 = pass/warn, 1 = blocked (violations), 2 = config error
+version: 1
+
+verdict:
+  block: [critical, high]   # R6: block merge on critical findings (+ high, our choice)
+  warn: [medium]            # R6: allow with warning on medium
+  allow: [low]              # noise control: counted, never blocks
+
+# Path scoping: rules can differ per area. A scope that omits block/warn
+# falls back to the default lists above, so a narrow scope cannot silently
+# allow a finding.
+paths:
+  - scope: "target-app/fixtures/**"
+    note: "intentional security fixtures — must go through waivers, not policy"
+  - scope: "src/gate/**"
+    block: [critical]            # engine code itself: only critical blocks
+    warn: [high, medium, low]
+    note: "the gate's own code is reviewed the same way it reviews others"
+
+# The waiver registry this policy consults. Waivers are versioned YAML:
+# every exception has a fingerprint, reason, owner, filed date and a hard
+# expiry; expired waivers are ignored, so the finding re-appears.
+waivers_file: "src/policy/waivers.yaml"

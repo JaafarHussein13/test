@@ -1,0 +1,9 @@
+# VulnerableBank compose file - intentionally insecure defaults (flaw F13).
+# Never used to run anything; exists for trivy misconfig scans.
+services:
+  vbank:
+    build: .
+    privileged: true
+    network_mode: host
+    environment:
+      - SECRET_KEY=hardcoded123

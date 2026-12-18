@@ -1,0 +1,235 @@
+# vulnerablebank-rules.yaml — nine Semgrep rules authored by Jaafar Hussein
+#
+# Conventions:
+#   * every rule targets exactly one documented flaw in target-app/ (flaw register)
+#   * every rule carries CWE + OWASP Top 10:2025 metadata (mapping in the register)
+#   * every rule has a `pattern-not` / taint boundary so the negative control
+#     (target-app/controls/clean_patterns.py) yields zero findings
+#   * severity is chosen with the policy in mind (it blocks on critical/high)
+#
+# Verified against the pinned toolchain: semgrep 1.189.x, `semgrep --test` with
+# src/rules/semgrep/tests/vulnerablebank-rules.test.py.
+
+rules:
+  # R1 -> F2 : SQL injection (CWE-89) — three string-building forms, parameterized
+  # calls excluded by pattern-not (keeps the false-positive rate near zero).
+  - id: vulnerablebank-flask-sql-injection
+    languages: [python]
+    severity: CRITICAL
+    message: >
+      SQL query is built from non-literal parts and passed to execute() —
+      user input can change the query's meaning (SQL injection).
+    patterns:
+      - pattern-either:
+          - pattern: $CUR.execute(f"...{$X}...")
+          - pattern: $CUR.execute("..." + $X)
+          - pattern: $CUR.execute($Q.format(...))
+      - pattern-not: $CUR.execute("...", ...)
+    metadata:
+      remediation: 'Use a parameterized query: cursor.execute("... WHERE id = ?", (value,))'
+      title: "SQL query built from non-literal parts (SQL injection)"
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command"
+      owasp: "A05:2025 – Injection"
+      category: security
+      confidence: HIGH
+      references:
+        - "https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html"
+
+  # R2 -> F1 : hardcoded application secret (CWE-798). Flag ONLY a literal
+  # right-hand side: env lookups (subscripts like os.environ[..] and calls like
+  # os.getenv(..)) are the documented fix, so they are excluded explicitly.
+  # (A metavariable-pattern with '"..."' was tried first but it also matched the
+  # inner string of os.environ["VBANK_SECRET"] — caught by the negative control.)
+  - id: vulnerablebank-hardcoded-secret
+    languages: [python]
+    severity: CRITICAL
+    message: >
+      Hardcoded secret assigned to a Flask config key — a committed credential
+      is a direct-compromise path. Load it from the environment instead.
+    patterns:
+      - pattern: $APP.config["$KEY"] = $VAL
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i).*secret.*
+      - pattern-not: $APP.config["$KEY"] = $OBJ[$IDX]
+      - pattern-not: $APP.config["$KEY"] = $FN(...)
+    metadata:
+      remediation: 'Load the secret from the environment or a secret store, e.g. os.environ["SECRET_KEY"]'
+      title: "Hardcoded secret assigned to Flask config"
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+      owasp: "A07:2025 – Authentication Failures"
+      category: security
+      confidence: HIGH
+
+  # R3 -> F4 : command injection via shell=True (CWE-78). shell=False list form
+  # in the control file does not match.
+  - id: vulnerablebank-subprocess-shell-true
+    languages: [python]
+    severity: CRITICAL
+    message: >
+      subprocess called with shell=True — if any argument contains user input,
+      shell metacharacters become commands (command injection).
+    pattern-either:
+      - pattern: subprocess.run(..., shell=True, ...)
+      - pattern: subprocess.call(..., shell=True, ...)
+      - pattern: subprocess.Popen(..., shell=True, ...)
+      - pattern: subprocess.check_output(..., shell=True, ...)
+      - pattern: subprocess.check_call(..., shell=True, ...)
+    metadata:
+      remediation: 'Use the list form without a shell: subprocess.run(["cmd", arg], shell=False)'
+      title: "subprocess call with shell=True"
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+      owasp: "A05:2025 – Injection"
+      category: security
+      confidence: HIGH
+
+  # R4 -> F3 : unsafe YAML deserialization (CWE-502). Ground truth verified on
+  # PyYAML: the bare no-Loader form is the legacy unsafe load — it can
+  # instantiate arbitrary Python objects from crafted YAML on every version,
+  # which makes it an unambiguous fixture (the fixture in app.py uses it).
+  # Loader=yaml.FullLoader blocks the classic !!python/object attacks on modern
+  # PyYAML but is still NOT SafeLoader and its guarantees are version-dependent
+  # (bypass CVE-2020-14343, fixed in 5.3.1/5.4), so it stays flagged too.
+  # Only yaml.safe_load / Loader=yaml.SafeLoader are excluded.
+  - id: vulnerablebank-yaml-unsafe-load
+    languages: [python]
+    severity: HIGH
+    message: >
+      yaml.load without SafeLoader deserializes untrusted YAML unsafely: the
+      no-Loader form can instantiate arbitrary Python objects, and FullLoader's
+      safety guarantees are version-dependent (bypass CVEs exist). Use
+      yaml.safe_load.
+    pattern-either:
+      - pattern: yaml.load($DATA)
+      - patterns:
+          - pattern: yaml.load($DATA, ...)
+          - pattern-not: yaml.load($DATA, Loader=yaml.SafeLoader)
+    metadata:
+      remediation: "Use yaml.safe_load(data), or Loader=yaml.SafeLoader if you need Loader= explicitly"
+      title: "Unsafe yaml.load without SafeLoader"
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+      owasp: "A08:2025 – Software or Data Integrity Failures"
+      category: security
+      confidence: HIGH
+
+  # R5 -> F5 : eval() on request input (CWE-95). Literal-only evals are not user
+  # input — excluded by pattern-not (see test file, eval_safe_literal).
+  - id: vulnerablebank-eval-user-input
+    languages: [python]
+    severity: CRITICAL
+    message: >
+      eval() executes its argument as Python code — if it ever sees user input
+      this is arbitrary code execution. Parse the input instead.
+    patterns:
+      - pattern: eval($X)
+      - pattern-not: eval("...")
+    metadata:
+      remediation: "Parse input with ast.literal_eval or an explicit parser — never eval() request data"
+      title: "eval() on request-controlled input"
+      cwe: "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code"
+      owasp: "A05:2025 – Injection"
+      category: security
+      confidence: MEDIUM   # eval() is only dangerous when input is user-reachable; documented choice
+
+  # R6 -> F6 : weak hash for security use (CWE-327). MD5/SHA-1 are broken for
+  # digests, signatures and passwords.
+  - id: vulnerablebank-weak-hash
+    languages: [python]
+    severity: HIGH
+    message: >
+      MD5/SHA-1 digest used — both are cryptographically broken for security
+      purposes. Use SHA-256 or better (passwords: argon2/bcrypt/scrypt).
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+    metadata:
+      remediation: "Use hashlib.sha256 or better; for passwords use argon2/bcrypt/scrypt"
+      title: "Weak hash (MD5/SHA-1) used for security purposes"
+      cwe: "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      owasp: "A04:2025 – Cryptographic Failures"
+      category: security
+      confidence: HIGH
+
+  # R7 -> F7 : TLS verification disabled (CWE-295). A MITM can read/modify the
+  # "secure" channel. Keep requests' default verification.
+  - id: vulnerablebank-requests-verify-off
+    languages: [python]
+    severity: HIGH
+    message: >
+      HTTPS request made with verify=False — certificate verification is
+      disabled, so the connection can be intercepted (MITM).
+    pattern-either:
+      - pattern: requests.get(..., verify=False)
+      - pattern: requests.get(..., verify=False, ...)
+      - pattern: requests.post(..., verify=False)
+      - pattern: requests.post(..., verify=False, ...)
+      - pattern: requests.put(..., verify=False)
+      - pattern: requests.put(..., verify=False, ...)
+      - pattern: requests.delete(..., verify=False)
+      - pattern: requests.delete(..., verify=False, ...)
+      - pattern: requests.head(..., verify=False)
+      - pattern: requests.head(..., verify=False, ...)
+      - pattern: requests.request(..., verify=False)
+      - pattern: requests.request(..., verify=False, ...)
+    metadata:
+      remediation: "Remove verify=False and keep requests' default certificate verification"
+      title: "TLS certificate verification disabled (verify=False)"
+      cwe: "CWE-295: Improper Certificate Validation"
+      owasp: "A04:2025 – Cryptographic Failures"
+      category: security
+      confidence: HIGH
+
+  # R8 -> F8 : Flask debug mode on the production entrypoint (CWE-489). The
+  # Werkzeug debugger allows arbitrary code execution from tracebacks. This is
+  # the rule that makes the policy's WARN band visible in the demo.
+  - id: vulnerablebank-flask-debug-on
+    languages: [python]
+    severity: MEDIUM
+    message: >
+      Flask app started with debug=True — the interactive debugger exposes
+      source and lets a remote attacker execute code from an error page.
+    patterns:
+      - pattern-either:
+          - pattern: $APP.run(..., debug=True)
+          - pattern: $APP.run(..., debug=True, ...)
+    metadata:
+      remediation: "Run with debug=False; turn the debugger on only for local development via an env var"
+      title: "Flask debug mode enabled on entrypoint"
+      cwe: "CWE-489: Active Debug Code"
+      owasp: "A02:2025 – Security Misconfiguration"
+      category: security
+      confidence: HIGH
+
+  # R9 -> F14 : path traversal (CWE-22) — my own addition beyond the register's
+  # core eight, seeded as F14. Taint mode: request data (source) must FLOW into
+  # open()/send_file() (sink); a constant path never matches — that is why the
+  # pattern cannot be expressed as a plain structural match.
+  - id: vulnerablebank-request-path-traversal
+    mode: taint
+    languages: [python]
+    severity: HIGH
+    message: >
+      File path built from request data — '..' in the input escapes the intended
+      directory (path traversal). Allowlist the basename or use os.path.basename
+      plus a fixed directory, and reject separators.
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.args[...]
+      - pattern: request.form[...]
+      - pattern: request.values[...]
+      - pattern: request.files[...]
+    pattern-sinks:
+      - pattern: open($PATH, ...)
+      - pattern: send_file($PATH, ...)
+    # Sanitizers = the documented FIX: stripping directory components before
+    # the path is used breaks the taint chain (encode the remedy in the rule).
+    pattern-sanitizers:
+      - pattern: os.path.basename($P)
+      - pattern: posixpath.basename($P)
+    metadata:
+      remediation: "Restrict to a fixed directory: os.path.basename() the input and reject separators and '..'"
+      title: "File path built from request data (path traversal)"
+      cwe: "CWE-22: Improper Limitation of a Pathname to a Restricted Directory"
+      owasp: "A01:2025 – Broken Access Control"
+      category: security
+      confidence: HIGH

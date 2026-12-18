@@ -1,0 +1,4 @@
+# Gate engine dependencies — nothing else (deliberately tiny).
+# Install: pip install -r src/gate/requirements.txt
+pyyaml>=6.0
+requests>=2.31.0        # engine itself runs on pyyaml only; requests is the PR bot's (D7)

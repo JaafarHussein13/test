@@ -1,0 +1,22 @@
+{
+  "verdict": "BLOCK",
+  "expected": [
+    {"flaw": "F1",  "layer": "sast",      "rule_id": "vulnerablebank-hardcoded-secret",       "severity": "critical", "file": "target-app/app.py"},
+    {"flaw": "F2",  "layer": "sast",      "rule_id": "vulnerablebank-flask-sql-injection",    "severity": "critical", "file": "target-app/app.py"},
+    {"flaw": "F3",  "layer": "sast",      "rule_id": "vulnerablebank-yaml-unsafe-load",       "severity": "high",     "file": "target-app/app.py"},
+    {"flaw": "F4",  "layer": "sast",      "rule_id": "vulnerablebank-subprocess-shell-true",  "severity": "critical", "file": "target-app/app.py"},
+    {"flaw": "F5",  "layer": "sast",      "rule_id": "vulnerablebank-eval-user-input",        "severity": "critical", "file": "target-app/app.py"},
+    {"flaw": "F6",  "layer": "sast",      "rule_id": "vulnerablebank-weak-hash",              "severity": "high",     "file": "target-app/app.py"},
+    {"flaw": "F7",  "layer": "sast",      "rule_id": "vulnerablebank-requests-verify-off",    "severity": "high",     "file": "target-app/app.py"},
+    {"flaw": "F8",  "layer": "sast",      "rule_id": "vulnerablebank-flask-debug-on",         "severity": "medium",   "file": "target-app/app.py"},
+    {"flaw": "F14", "layer": "sast",      "rule_id": "vulnerablebank-request-path-traversal", "severity": "high",     "file": "target-app/app.py"},
+    {"flaw": "S1",  "layer": "secrets",   "rule_id": "aws-access-token",                      "severity": "critical", "file": "target-app/fixtures/secrets.py"},
+    {"flaw": "S2",  "layer": "secrets",   "rule_id": "vbank-internal-token",                  "severity": "critical", "file": "target-app/fixtures/secrets.py"},
+    {"flaw": "D1",  "layer": "sca",       "rule_id": "CVE-2023-30861",                        "severity": "high",     "file": "requirements.txt::flask"},
+    {"flaw": "D2",  "layer": "sca",       "rule_id": "CVE-2023-32681",                        "severity": "medium",   "file": "requirements.txt::requests"},
+    {"flaw": "F10", "layer": "misconfig", "rule_id": "DS-0002",                               "severity": "medium",   "file": "Dockerfile"},
+    {"flaw": "F11", "layer": "misconfig", "rule_id": "DS-0031",                               "severity": "high",     "file": "Dockerfile"}
+  ],
+  "forbidden_rule_ids_on_controls": [],
+  "_notes": "Each row binds the flaw to layer, rule/check id, unified severity, fixture path and occurrence count (default 1); tests/test_gauntlet.py enforces ALL of them, plus the forbidden-on-controls list, plus the verdict. Rows bind only what the pinned toolchain (semgrep 1.189.0 / gitleaks 8.28.0 / trivy 0.77.0) actually detects. F9 (unpinned base image), F12 (curl-pipe-bash) and F13 (docker-compose.yml — 'Detected config files num=0') are seeded flaws the pinned trivy 0.77.0 misconfig catalog does NOT report; recorded honestly in target-app/README.md. Misconfig severities pass the documented one-notch remap (CRITICAL->high, HIGH->medium). F3 ground truth verified on PyYAML: the fixture uses the legacy no-Loader yaml.load (unambiguously unsafe on every version); FullLoader stays flagged by rule R4 with version-dependent wording (bypass CVE-2020-14343). DS-0026 (no HEALTHCHECK, low) and CVE-2026-27205 (flask, low) are extra non-seeded detections, intentionally not registered and reported as INFO by the Gauntlet."
+}

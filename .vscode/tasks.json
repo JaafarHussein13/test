@@ -1,0 +1,55 @@
+{
+  // Lives at .vscode/tasks.json (VS Code's standard location, loaded automatically).
+  // Ctrl+Shift+B (Cmd+Shift+B on macOS) = full gate run; Ctrl+Shift+P -> "Tasks: Run Task" for the others.
+  // Non-Windows tasks run ./gate.sh (bash); the "windows" override runs .\\gate.ps1 (PowerShell),
+  // so the same tasks work natively on Linux, macOS and Windows.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Secure Code Gate - full run (scan + decide + tests)",
+      "type": "shell",
+      "command": "./gate.sh",
+      "windows": { "command": ".\\gate.ps1" },
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Gate - scanners only",
+      "type": "shell",
+      "command": "./gate.sh scan",
+      "windows": { "command": ".\\gate.ps1 scan" },
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Gate - decision only (needs reports)",
+      "type": "shell",
+      "command": "./gate.sh gate",
+      "windows": { "command": ".\\gate.ps1 gate" },
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Gate - all tests (gauntlet + engine + rules)",
+      "type": "shell",
+      "command": "./gate.sh tests",
+      "windows": { "command": ".\\gate.ps1 tests" },
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Gate - check toolchain",
+      "type": "shell",
+      "command": "./gate.sh check",
+      "windows": { "command": ".\\gate.ps1 check" },
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "problemMatcher": []
+    }
+  ]
+}
